@@ -50,8 +50,8 @@ During collection install, the org admin configures:
 - Default items per briefing run (default 10)
 - Whether strategies must start private before sharing (`private_first` or `either`)
 
-Setup also ensures `/shared/strategies-index/` exists, and `install-collection` Step 5.5 applies the `collaborative-acls.json` grant (`all@` writer on the index folder). Requires agent-index-core 3.32.0+ and filesystem adapter 2.5.0+.
+Setup also ensures `/shared/strategies-index/` exists, and `install-collection` Step 5.5 applies the `collaborative-acls.json` grant (`all@` writer on the index folder). Requires agent-index-core 3.32.0+ and filesystem adapter gdrive 2.12.0+ / onedrive 2.8.0+ (`requires_adapter`, 1.4.0).
 
 ## Version
 
-1.3.1
+1.4.0

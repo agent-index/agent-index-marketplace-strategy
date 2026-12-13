@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0] — <RELEASE_DATE> — adapter check and reviewed id addresses
+
+**MINOR — needs filesystem adapter gdrive 2.12.0 / onedrive 2.8.0** (`requires_adapter`, new in this release). Part of the core 4.3.0 batch (plain-path cleanup). Strategy's org reads were already plain paths; this release marks the id addresses that stay and adds the adapter check.
+
+### Upgrade
+- **Deploy the filesystem adapter first:** this release needs gdrive 2.12.0 / onedrive 2.8.0. Orgs on an older adapter can't install, upgrade or publish it; members on an older adapter get it once their adapter is updated.
+
+### Changed
+- **`collection.json` declares `requires_adapter`** (gdrive 2.12.0 / onedrive 2.8.0).
+- **A strategy shared with you opens at the address its pointer gives:** on OneDrive the qualified `id:{item_drive_id}:{folder_id}/...` when `item_drive_id` is non-null, on Google Drive always the bare `id:{folder_id}/...` (the adapter has no qualified form there), and the bare form for older pointers (edit-strategy 1.4.0, manage-opportunities 1.3.0, manage-sources 1.3.0, run-briefing 1.3.0, strategy-review 1.3.0, share-strategy 1.4.0). Since gdrive 2.11.4 a stat returns a Shared Drive's id, so the qualified read would fail on Google Drive for a strategy still in a member space on the org drive.
+- **Adapter check.** The six tasks above start with core 4.3.0's adapter check: on an adapter older than gdrive 2.12.0 / onedrive 2.8.0 (or an unreadable `adapter.json`) they stop before reading anything from the org and ask the member to say `@ai:update`.
+- The id addresses that stay (the shared strategy folder in the owner's space, and the bare fallback for older pointers) carry developer preflight Check 22's `check22-allow` marker, so Check 22 shows only reviewed lines.
+
 ## [1.3.1] — 2026-10-17 — standards.md citations re-pointed
 
 Pairs with core 4.1.0 (CI-013, strategy#1 by Kallista Salak): create-strategy 1.1.3, edit-strategy 1.3.1, manage-opportunities 1.2.1, manage-sources 1.2.1, run-briefing 1.2.1, share-strategy 1.3.1, strategy-review 1.2.1, `collaborative-acls.json` and the collection setup cite core `runtime-reference.md` instead of the retired `standards.md`. No behaviour change.
