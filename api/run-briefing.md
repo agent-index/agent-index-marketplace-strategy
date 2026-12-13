@@ -1,7 +1,7 @@
 ---
 name: run-briefing
 type: task
-version: 1.2.1
+version: 1.3.0
 collection: strategy
 description: Pulls unprocessed items from configured sources, evaluates them against the canonical strategy reference, surfaces new opportunities with suggested priorities, re-evaluates existing opportunities, and requires explicit priority decisions before finalizing.
 stateful: true
@@ -48,11 +48,17 @@ Manual invocation only. The member runs briefings when they want to process new 
 
 ## Workflow
 
+### Step 0: Adapter check
+
+**Adapter check (core 4.3.0).** Read the local `mcp-servers/filesystem/adapter.json` (`name`, `version`). Compare versions numerically, one component at a time (2.9.0 is below 2.12.0; 2.10.0 is not below 2.8.0). If `name` is `agent-index-filesystem-gdrive` and `version` is below 2.12.0, or `agent-index-filesystem-onedrive` and below 2.8.0, or the file can't be read, stop before reading anything from the org and say: "This needs a newer filesystem adapter than this computer has ({version}, or "unknown"). Say `@ai:update` to install the one your org has published." This task names org locations by plain path, which older adapters can't resolve for every member.
+
+---
+
 ### Step 1: Identify Strategy and Load Context
 
 Read `collection-setup-responses.md` via `aifs_read` to get `default_items_per_run`. Read `member-index.json` (local) for `member_hash` and `member_folder_id`.
 
-**Tool selection:** Operations on the member's local private workspace (`members/{member_hash}/strategies/`) use native Read/Write tools. Operations on **shared** strategies use `aifs_*` tools with **ID anchors** (`agent-index-core/runtime-reference.md` § "Addressing: Owned Content and Sharing"): your own shared strategies live at `id:{member_folder_id}/strategies/{slug}/`; strategies shared *with* you are discovered via the pointer index `/shared/strategies-index/` and opened via the cross-drive anchor `id:{item_drive_id}:{folder_id}/...` when the pointer carries `item_drive_id` (the strategy lives on the owner's drive — C.1.3 `crossdriveread`), falling back to the bare `id:{folder_id}/...` only for older pointers; the qualified form is OneDrive parity and harmless on gdrive (collaborators have write access and can run briefings into the shared copy).
+**Tool selection:** Operations on the member's local private workspace (`members/{member_hash}/strategies/`) use native Read/Write tools. Operations on **shared** strategies use `aifs_*` tools with **ID anchors** (`agent-index-core/runtime-reference.md` § "Addressing: Owned Content and Sharing"): your own shared strategies live at `id:{member_folder_id}/strategies/{slug}/`; strategies shared *with* you are discovered via the pointer index `/shared/strategies-index/` and opened at the address the pointer gives (the strategy lives on the owner's drive — C.1.3 `crossdriveread`): on OneDrive the qualified `id:{item_drive_id}:{folder_id}/...` when `item_drive_id` is non-null, else the bare `id:{folder_id}/...` (an older pointer); on Google Drive always the bare `id:{folder_id}/...` (the adapter has no qualified form). Collaborators have write access and can run briefings into the shared copy. <!-- check22-allow:pointer-fallback -->
 
 If the member named a strategy: find it. If not: list available strategies and ask.
 

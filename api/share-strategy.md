@@ -1,7 +1,7 @@
 ---
 name: share-strategy
 type: task
-version: 1.3.1
+version: 1.4.0
 collection: strategy
 description: Shares a private strategy from the member's own remote space using per-person grants — share with X (read), make X a collaborator (read+write), or share with the org (everyone reads). The owner retains ownership; content never moves to /shared. Discovery happens via a pointer file in /shared/strategies-index/.
 stateful: false
@@ -44,6 +44,10 @@ The member identifies which private strategy to share, the sharing level(s), and
 
 ## Workflow
 
+### Step 0: Adapter check
+
+**Adapter check (core 4.3.0).** Read the local `mcp-servers/filesystem/adapter.json` (`name`, `version`). Compare versions numerically, one component at a time (2.9.0 is below 2.12.0; 2.10.0 is not below 2.8.0). If `name` is `agent-index-filesystem-gdrive` and `version` is below 2.12.0, or `agent-index-filesystem-onedrive` and below 2.8.0, or the file can't be read, stop before reading anything from the org and say: "This needs a newer filesystem adapter than this computer has ({version}, or "unknown"). Say `@ai:update` to install the one your org has published." This task names org locations by plain path, which older adapters can't resolve for every member.
+
 ### Step 1: Resolve Identity and Strategy
 
 Read `member-index.json` (local) for `member_hash` and **`member_folder_id`**. If `member_folder_id` is missing: run `@ai:update` (its Migration 2 creates your `Agent-Index-Private` My Drive space and caches the ID) or `@ai:member-bootstrap` — then retry. There is no admin backfill under the 3.9.0 model; the member self-provisions. (See `agent-index-core/runtime-reference.md` § "Addressing: Owned Content and Sharing".)
@@ -79,10 +83,10 @@ On confirmation:
    - **Folder absent:** copy the entire strategy directory from the local private workspace to `id:{member_folder_id}/strategies/{slug}/` via `aifs_write` (all files: strategy.md, sources.json, opportunities.json, strategy-changelog.jsonl, briefings/, state/). Write the copied `strategy.md` as-is: no `shared: true` and no `collaborators` yet (those are written in step 3, after the gate).
    - **Folder present, no pointer for this owner + slug:** this is an earlier share of this strategy that stopped before any grant was satisfied (declined, cancelled or failed). **Resume it** instead of treating it as a collision: tell the member "Picking up your earlier share of '{name}'." Re-copy any file whose local content differs from the remote copy (the local private copy is the source of truth until sharing completes), then continue at step 2, which re-stats the folder and reuses its `folder_id` / `item_drive_id`.
    - **Folder present and a pointer exists:** the slug is already shared. If it is this strategy, say "That strategy is already shared. Use '@ai:edit-strategy' to change who has access." Otherwise ask the member to choose a different slug. Halt.
-2. **Capture the folder ID and home drive:** `aifs_stat("id:{member_folder_id}/strategies/{slug}")` → record its `id` as `folder_id` (adapter 2.5.0+) **and the returned `drive_id` as `item_drive_id` (adapter 2.3.0+)**. The shared copy lives in the owner's own My Drive, so capturing `drive_id` is what lets a recipient open it cross-drive (C.1.3 `crossdriveread`). A bare `id:{folder_id}` resolves against the *recipient's* drive and 404s on OneDrive even with the grant present. On a resume, these are the existing folder's values.
+2. **Capture the folder ID and home drive:** `aifs_stat("id:{member_folder_id}/strategies/{slug}")` → record its `id` as `folder_id` (adapter 2.5.0+) **and the returned `drive_id` as `item_drive_id` (adapter 2.3.0+)**. The shared copy lives in the owner's own My Drive, so capturing `drive_id` is what lets a recipient open it cross-drive (C.1.3 `crossdriveread`). A bare `id:{folder_id}` resolves against the *recipient's* drive and 404s on OneDrive even with the grant present. On a resume, these are the existing folder's values. <!-- check22-allow:owned-content -->
 3. **Apply the grants.** Follow `/agent-index-core/internal/permission-changes.md`:
    - `calling_task: "share-strategy"`, `confirmer: "owner"`
-   - one `share` per grant on resource `id:{folder_id}`: the **exact** strategy-folder Drive ID captured in step 2, not the anchor-plus-relative-path form. Granting the precise folder is the least-privilege surface.
+   - one `share` per grant on resource `id:{folder_id}`: the **exact** strategy-folder Drive ID captured in step 2, not the anchor-plus-relative-path form. Granting the precise folder is the least-privilege surface. <!-- check22-allow:owned-content -->
    - `resource_label` "Strategy '{name}'", `is_folder: true`, `source: "member_request"`:
      - each read-person → `role: "reader"`
      - each collaborator → `role: "writer"`
@@ -106,14 +110,14 @@ On confirmation:
      "shared_date": "{today}"
    }
    ```
-   `item_drive_id` (the owner's home drive for that folder; C.1.3 `crossdriveread`) is what lets a recipient on OneDrive open content that physically lives on the owner's personal drive. Recipients discover shared strategies by reading this index and open them via the cross-drive anchor `id:{item_drive_id}:{folder_id}/...` when `item_drive_id` is present, falling back to the bare `id:{folder_id}/...` only for older pointers that predate it. On gdrive the bare anchor already reaches shared items, so the qualified form is OneDrive parity and harmless there.
+   `item_drive_id` (the owner's home drive for that folder; C.1.3 `crossdriveread`) is what lets a recipient on OneDrive open content that physically lives on the owner's personal drive. Recipients discover shared strategies by reading this index and open them at the address the pointer gives: on OneDrive the qualified `id:{item_drive_id}:{folder_id}/...` when `item_drive_id` is non-null, else the bare `id:{folder_id}/...` (an older pointer that predates it); on Google Drive always the bare `id:{folder_id}/...` (the adapter has no qualified form). <!-- check22-allow:pointer-fallback -->
 5. **Update the local private copy:** `shared: true`, `shared_path: "id:{member_folder_id}/strategies/{slug}/"`, `last_updated` today.
 6. **Append** a `strategy_shared` event to the shared copy's `strategy-changelog.jsonl`, naming only the satisfied grantees (readers, collaborators, org-read).
 7. Confirm to the member, naming only satisfied grants: who can read, who can write, whether the org can read, and that '@ai:edit-strategy' manages access from here. For any recipient outside the org, add: "They'll find it in their storage app's 'Shared with me'. The strategies index is for org members."
 
 ### Un-sharing (reference; performed via edit-strategy)
 
-Revoking access = an `unshare` change through the core permission-changes procedure (owner confirms each removal), then re-read `aifs_get_permissions(id:{folder_id})` and **overwrite** the pointer from what is actually in effect: `scope` lists whoever still has access, and `"scope": "revoked"` is set only when no explicit grants other than the owner remain. Never derive the new scope from the removals you intended or from declined rows. **Never delete the pointer.** It lives on the Shared Drive where members cannot trash (soft-delete convention, `agent-index-core/runtime-reference.md` § "Addressing: Owned Content and Sharing"). The strategy content in your own My Drive is yours to delete, but prefer archive-marking so changelogs and cross-references stay resolvable.
+Revoking access = an `unshare` change through the core permission-changes procedure (owner confirms each removal), then re-read `aifs_get_permissions(id:{folder_id})` and **overwrite** the pointer from what is actually in effect: `scope` lists whoever still has access, and `"scope": "revoked"` is set only when no explicit grants other than the owner remain. Never derive the new scope from the removals you intended or from declined rows. **Never delete the pointer.** It lives on the Shared Drive where members cannot trash (soft-delete convention, `agent-index-core/runtime-reference.md` § "Addressing: Owned Content and Sharing"). The strategy content in your own My Drive is yours to delete, but prefer archive-marking so changelogs and cross-references stay resolvable. <!-- check22-allow:owned-content -->
 
 ---
 
